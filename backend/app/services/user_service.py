@@ -4,13 +4,12 @@ from app.responses.user import UserResponse
 
 
 class UserService:
-    """Business logic for user features."""
+    """使用者列表。"""
 
     def list_users(self) -> list[UserResponse]:
-        """List all users, sorted by user_id."""
-        # `with` closes the connection automatically
+        # with 區塊結束時會自動關閉連線
         with get_connection() as conn:
             rows = UserRepository(conn).list_all()
 
-        # Convert each row into the API response format
+        # 把每一列轉成 API 回應格式
         return [UserResponse(user_id=row["user_id"], name=row["name"]) for row in rows]

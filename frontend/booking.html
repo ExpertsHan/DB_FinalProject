@@ -61,6 +61,14 @@
       </dl>
       <p id="trip-message" class="help">Select a train from the search results first.</p>
     </section>
+    <section class="panel" aria-labelledby="seats-title">
+      <h2 id="seats-title">Available Seats</h2>
+      <!-- main.js calls GET /seats for the selected train, date, and stations. -->
+      <p class="help">Shows the seats that are free for the whole selected trip.</p>
+      <div class="actions"><button id="check-seats" class="button button-secondary" type="button">Check Available Seats</button></div>
+      <p id="seats-message" class="message" role="status" aria-live="polite"></p>
+      <p id="seat-list" class="help"></p>
+    </section>
     <section class="panel" aria-labelledby="booking-title">
       <h2 id="booking-title">Booking Information</h2>
       <form id="booking-form">
@@ -71,10 +79,13 @@
             <input id="seat-count" name="seat_count" type="number" min="1" max="5" step="1" value="1" required><p class="help">Enter an integer from 1 to 5.</p></div>
           <div class="field"><label for="preference">Seat Preference <span class="optional">Optional</span></label>
 
-            <!-- This text field accepts arbitrary input, not just window or aisle; for example, abc is allowed.
-                 The booking API is not connected yet. The backend will validate the value; a blank preference is sent as null. -->
-            <input id="preference" name="preference" type="text" aria-describedby="preference-help">
-            <p id="preference-help" class="help">For a single ticket, enter <code>window</code> (window seat) or <code>aisle</code> (aisle seat). Leave blank for no preference.</p></div>
+            <!-- Only applies to a single ticket. "No preference" is sent as null; the backend validates the value. -->
+            <select id="preference" name="preference" aria-describedby="preference-help">
+              <option value="">No preference</option>
+              <option value="window">window (A / E seats)</option>
+              <option value="aisle">aisle (C / D seats)</option>
+            </select>
+            <p id="preference-help" class="help">For a single ticket only: window seat (A, E) or aisle seat (C, D).</p></div>
           <!-- Adjacent seating is a Boolean option for 2–5 tickets and is never automatically selected.
                It does not apply to one ticket, so the checkbox is cleared and disabled. The backend assigns seats. -->
           <div class="field field-wide"><label class="checkbox-label" for="adjacent"><input id="adjacent" name="adjacent" type="checkbox" disabled>Adjacent Seats</label></div>

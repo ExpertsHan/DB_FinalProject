@@ -1,5 +1,12 @@
 # Mini THSR 前端使用說明
 
+> **本組修改說明**：`js/main.js` 中所有 TODO 已完成，四個頁面都已串接後端 API（`/stations`、`/schedules`、`/seats`、`/bookings`、`/bookings/{booking_id}/cancel`）。另外：
+> - 訂票頁新增「Available Seats」區塊，按 **Check Available Seats** 會呼叫 `GET /seats` 顯示整段區間的空位。
+> - 座位偏好由文字框改為下拉選單（No preference / window / aisle）。
+> - `nginx.conf` 新增 `/stations`、`/schedules`、`/seats`、`/bookings/` 的代理設定。
+>
+> 下文為助教範本的原始說明，其中「尚未接線」「TODO」等描述已不適用。
+
 ## 1. 各個檔案怎麼分工？
 
 | 檔案 | 負責的工作 |

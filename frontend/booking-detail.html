@@ -64,7 +64,7 @@
       </dl>
       <p id="detail-message" class="message" role="status" aria-live="polite"></p>
       <!-- The overview link navigates directly; main.js handles cancellation in initializeDetail().
-           TODO: POST /bookings/{booking_id}/cancel with the selected user_id in the request body.
+           initializeDetail() in main.js sends POST /bookings/{booking_id}/cancel with the selected user_id.
            Update the status only after the backend confirms cancellation; for now, the button only shows feedback. -->
       <div class="actions"><a class="button button-secondary" href="bookings.html">Back to Booking Overview</a><button id="cancel-booking" class="button button-danger" type="button" disabled>Cancel Booking</button></div>
       <p class="help">Cancellation applies to the entire booking, including all tickets.</p>

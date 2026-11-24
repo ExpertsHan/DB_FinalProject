@@ -28,11 +28,6 @@ COPY . .
 # The app listens on port 8000
 EXPOSE 8000
 
-# TODO (optional): run the app with a WSGI server (Gunicorn) instead of
-# Flask's built-in development server, which is not meant for production
-# References:
-#   - https://www.fullstackpython.com/wsgi-servers.html
-#   - https://flask.palletsprojects.com/en/stable/deploying/gunicorn/
-
-# Default command: start the Flask server
+# Default command: start the FastAPI app with uvicorn (see run.py).
+# db-init overrides this with `python db_init.py` in docker-compose.yml.
 CMD ["python", "run.py"]

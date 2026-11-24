@@ -1,9 +1,9 @@
-# All settings come from .env in this folder.
-# After changing the database settings, run `docker compose down -v`
-# so the database is recreated with them
+# 設定來自本資料夾的 .env；若沒有 .env，就使用 ${變數:-預設值} 的預設值，
+# 所以在全新環境直接執行 `docker compose up --build` 也能啟動。
+# 修改資料庫設定後，請執行 `docker compose down -v` 讓資料庫重新建立。
 
 services:
-  # Static frontend. API integration is intentionally left for students.
+  # 前端：Nginx 提供靜態網頁，並把 API 請求轉給 backend
   frontend:
     build: ./frontend
     depends_on:
@@ -12,66 +12,71 @@ services:
     ports:
       - "8080:80"
 
-  # PostgreSQL database
+  # PostgreSQL 資料庫
   db:
     image: postgres:17
-    # Database name and login, taken from .env
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    # Expose the database on localhost:DB_PORT for local tools (e.g. psql, DBeaver)
+      POSTGRES_DB: ${DB_NAME:-mini_thsr}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    # 對本機開放 DB_PORT（預設 15432），方便用 psql、DBeaver 連線查看。
+    # 刻意不用 5432：評測電腦若已安裝 PostgreSQL，5432 會被占用，
+    # 導致 `docker compose up` 直接失敗。只綁 127.0.0.1，不對外網開放。
+    # （容器之間仍走內部的 db:5432，不受這個設定影響）
     ports:
-      - "${DB_PORT}:5432"
-    # Store data in the named volume pgdata, so it survives `docker compose down`;
-    # only `docker compose down -v` deletes it
+      - "127.0.0.1:${DB_PORT:-15432}:5432"
+    # 資料存在具名 volume pgdata：`docker compose down` 不會刪除，
+    # 只有 `docker compose down -v` 才會刪除（服務重啟後訂單仍在）
     volumes:
       - pgdata:/var/lib/postgresql/data
-    # Report healthy once the database accepts TCP connections
+    # 資料庫可以接受連線時才算 healthy
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-postgres} -d ${DB_NAME:-mini_thsr}"]
       interval: 2s
       retries: 30
 
-  # One-off job: create tables and import CSV data
+  # 一次性工作：建立資料表並匯入 data/ 裡的 CSV
   db-init:
     build: ./backend
-    # Run db_init.py instead of the image's default command
     command: ["python", "db_init.py"]
-    # Start only after db is healthy
     depends_on:
       db:
         condition: service_healthy
-    # Load settings from .env; after editing it, run `docker compose up` again
-    env_file: ./.env
-    # Override .env: inside Docker, reach db by its service name and internal port
+    # 在容器內用服務名稱 db 與內部 port 5432 連線
     environment:
+      DEBUG: "false"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DB_HOST: db
       DB_PORT: "5432"
-    # Mount the schema and CSV data (read-only), which are outside ./backend
+      DB_NAME: ${DB_NAME:-mini_thsr}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+    # 掛載 schema 與 CSV（唯讀），它們在 ./backend 外面
     volumes:
       - ./data:/app/data:ro
       - ./schema:/app/schema:ro
 
-  # Flask API server
+  # FastAPI 後端（uvicorn）
   backend:
     build: ./backend
-    # Start only after db-init has finished successfully
+    # db-init 成功結束後才啟動
     depends_on:
       db-init:
         condition: service_completed_successfully
-    # Same settings as db-init
-    env_file: ./.env
+    # 與 db-init 相同的設定；容器內不開自動重新載入（DEBUG=false）
     environment:
+      DEBUG: "false"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DB_HOST: db
       DB_PORT: "5432"
-      # Never expose Flask's interactive debugger on the published port
-      DEBUG: "false"
-    # Expose the API on localhost:8000
+      DB_NAME: ${DB_NAME:-mini_thsr}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+    restart: unless-stopped
+    # API 開在 http://localhost:8000
     ports:
       - "8000:8000"
 
-# Named volumes managed by Docker
 volumes:
-  # PostgreSQL data files
+  # PostgreSQL 的資料檔
   pgdata:

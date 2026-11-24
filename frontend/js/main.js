@@ -4,8 +4,8 @@
  * Start with loadUsers(): it fetches users from the backend and fills the top-right dropdown.
  * Then review saveCurrentUser(): it remembers the selected ID across page navigation.
  *
- * GET /users, POST /bookings, and booking-details GET /bookings make actual requests.
- * The backend must implement these endpoints. Train search, booking overview, and cancellation remain TODO.
+ * All pages are connected to the backend: GET /users, GET /stations, GET /schedules, GET /seats,
+ * POST /bookings, GET /bookings, and POST /bookings/{booking_id}/cancel.
  * TODO marks code that must be implemented later; comments are not executable.
  * Functions starting with render display data; examples/ui-example.js supplies clearly marked previews.
  * redirectToBookingDetails() opens the details page with the ID returned by a successful booking.
@@ -345,9 +345,19 @@
         value >= "2026-12-01" && value <= "2027-01-31";
     }
 
-    // TODO: Call GET /stations here and pass the response to renderStations(response).
-    // Users cannot select stations until the backend list is loaded; do not hard-code stations.
-    // For now, explain that search is unavailable when station options have not loaded.
+    // Load stations from GET /stations and fill both dropdowns.
+    async function loadStations() {
+      try {
+        const stations = await requestBookingsJson("/stations", { method: "GET" });
+        renderStations(stations);
+      } catch (error) {
+        const reason = error.name === "AbortError" ? "The request timed out." : error.message;
+        setMessage("search-message", "Unable to load stations. " + reason, true);
+      }
+    }
+    loadStations();
+
+    // Explain that search is unavailable when station options have not loaded.
     form.querySelector('button[type="submit"]').addEventListener("click", function () {
       if (!form.elements.from_station_id.value || !form.elements.to_station_id.value) {
         setMessage("search-message", "Station data has not been loaded. Train search is unavailable.");
@@ -355,7 +365,7 @@
     });
     // submit fires when the form is submitted. The browser first validates required fields,
     // and may display built-in validation feedback before this handler executes.
-    form.addEventListener("submit", function (event) {
+    form.addEventListener("submit", async function (event) {
       // Prevent default navigation so JavaScript handles form submission.
       event.preventDefault();
       const params = collectSearch();
@@ -371,10 +381,17 @@
         setMessage("search-message", "The earliest departure time cannot be later than the latest departure time.", true); return;
       }
 
-      // TODO: Request train schedules here and call renderSchedules(response, params).
-      // Use /schedules per the PDF, passing date, stations, and optional time limits.
+      // Call GET /schedules with date, stations, and optional time limits.
       // renderSchedules() builds links using bookingUrl() to pass data to the booking page.
-      setMessage("search-message", "Train search is not available yet.");
+      setMessage("search-message", "Searching trains…");
+      try {
+        const schedules = await requestBookingsJson("/schedules?" + params.toString(), { method: "GET" });
+        renderSchedules(schedules, params);
+        setMessage("search-message", schedules.length + " train(s) found.");
+      } catch (error) {
+        const reason = error.name === "AbortError" ? "The request timed out." : error.message;
+        setMessage("search-message", "Unable to search trains. " + reason, true);
+      }
     });
   }
 
@@ -485,6 +502,36 @@
     });
   }
 
+  // Booking page: "Check Available Seats" calls GET /seats for the selected trip.
+  // It only displays seats; the backend still assigns seats when booking.
+  function initializeSeats() {
+    const button = document.getElementById("check-seats");
+    if (!button) return;
+    button.addEventListener("click", async function () {
+      const list = document.getElementById("seat-list");
+      list.textContent = "";
+      if (!selectedTrip || !selectedTrip.train_no || !selectedTrip.date ||
+          !selectedTrip.from_station_id || !selectedTrip.to_station_id) {
+        setMessage("seats-message", "Select a train from the search results first.", true); return;
+      }
+      const params = new URLSearchParams({
+        train_no: selectedTrip.train_no,
+        date: selectedTrip.date,
+        from_station_id: selectedTrip.from_station_id,
+        to_station_id: selectedTrip.to_station_id
+      });
+      setMessage("seats-message", "Loading seats…");
+      try {
+        const data = await requestBookingsJson("/seats?" + params.toString(), { method: "GET" });
+        setMessage("seats-message", data.available_seat_count + " seat(s) available for the whole trip.");
+        list.textContent = data.seats.map(function (seat) { return seat.seat_id; }).join(", ");
+      } catch (error) {
+        const reason = error.name === "AbortError" ? "The request timed out." : error.message;
+        setMessage("seats-message", "Unable to load seats. " + reason, true);
+      }
+    });
+  }
+
   // Read JSON, preserve backend error.code/message, and always release the timeout.
   // A missing endpoint may return HTML; report its HTTP status without treating it as success.
   async function requestBookingsJson(url, options, controller) {
@@ -500,8 +547,8 @@
       try { data = await response.json(); }
       catch (error) {
         if (error.name === "AbortError") throw error;
-        const invalid = new Error(response.ok ? "The Booking API response is not valid JSON." :
-          "Booking API returned HTTP " + response.status + ".");
+        const invalid = new Error(response.ok ? "The API response is not valid JSON." :
+          "API returned HTTP " + response.status + ".");
         if (!response.ok) invalid.httpStatus = response.status;
         throw invalid;
       }
@@ -509,7 +556,7 @@
         const backendError = data && data.error;
         const code = backendError && typeof backendError.code === "string" ? backendError.code : "";
         const message = backendError && typeof backendError.message === "string" ? backendError.message : "";
-        const failure = new Error((code ? code + ": " : "") + (message || "Booking API returned HTTP " + response.status + "."));
+        const failure = new Error((code ? code + ": " : "") + (message || "API returned HTTP " + response.status + "."));
         failure.httpStatus = response.status;
         throw failure;
       }
@@ -600,18 +647,26 @@
   function initializeBookings() {
     const form = document.getElementById("bookings-form");
     if (!form) return;
-    form.addEventListener("submit", function (event) {
+    form.addEventListener("submit", async function (event) {
       event.preventDefault();
       if (!currentUserId) { setMessage("bookings-message", "Select a user first.", true); return; }
       const params = collectBookingsQuery();
+      const userId = currentUserId;
 
-      // TODO: Call GET /bookings with params, including the current user_id.
-      // A blank ID searches all bookings, including cancelled ones; otherwise search one ID for this user.
-      // Pass any returned array, including a single result or [], to renderBookings(response).
-      // Do not show a stale response if the user changes while the request is pending.
-      // The void statement below preserves the parameters without issuing a request.
-      void params;
-      setMessage("bookings-message", "Booking search is not available yet.");
+      // Call GET /bookings with the current user_id (and booking_id if entered).
+      // A blank ID searches all bookings, including cancelled ones.
+      setMessage("bookings-message", "Searching bookings…");
+      try {
+        const bookings = await requestBookingsJson(BOOKINGS_URL + "?" + params.toString(), { method: "GET" });
+        // Do not show a stale response if the user changed while the request was pending.
+        if (userId !== currentUserId) return;
+        renderBookings(bookings);
+        setMessage("bookings-message", bookings.length + " booking(s) found.");
+      } catch (error) {
+        if (userId !== currentUserId) return;
+        const reason = error.name === "AbortError" ? "The request timed out." : error.message;
+        setMessage("bookings-message", "Unable to search bookings. " + reason, true);
+      }
     });
   }
 
@@ -696,18 +751,29 @@
     if (!cancel) return;
     cancel.disabled = true;
     prepareDetailLookup();
-    cancel.addEventListener("click", function () {
+    cancel.addEventListener("click", async function () {
       if (!currentUserId) { setMessage("detail-message", "Select a user first.", true); return; }
       const bookingId = query.get("booking_id") || "";
       if (!bookingId) { setMessage("detail-message", "Select a booking from the Booking Overview page.", true); return; }
+      if (!window.confirm("Cancel booking " + bookingId + " and all of its tickets?")) return;
 
-      // TODO: POST /bookings/{booking_id}/cancel, encoding the path ID with encodeURIComponent.
-      // Send JSON { user_id: getCurrentUserId() } to cancel the entire booking and all its tickets.
-      // On success, call renderBookingDetails([response]) to show the updated backend status.
-      // Do not mark the booking cancelled optimistically; display backend errors such as ALREADY_CANCELLED.
-      // The void statement below does not alter or cancel a booking.
-      void displayedBooking;
-      setMessage("detail-message", "Cancellation is not available yet. The booking status has not changed.");
+      // POST /bookings/{booking_id}/cancel with JSON { user_id } cancels the entire booking.
+      // Only show the cancelled status after the backend confirms it.
+      cancel.disabled = true;
+      setMessage("detail-message", "Cancelling booking…");
+      try {
+        const booking = await requestBookingsJson(BOOKINGS_URL + "/" + encodeURIComponent(bookingId) + "/cancel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: getCurrentUserId() })
+        });
+        renderBookingDetails([booking]);
+        setMessage("detail-message", "Booking cancelled. Its seats are available for sale again.");
+      } catch (error) {
+        const reason = error.name === "AbortError" ? "The request timed out." : error.message;
+        setMessage("detail-message", "Unable to cancel booking. " + reason, true);
+        cancel.disabled = !displayedBooking || displayedBooking.status === "cancelled";
+      }
     });
   }
 
@@ -733,6 +799,7 @@
   // Each initialize function returns immediately if its elements are absent on the current page.
   initializeSearch();
   initializeBooking();
+  initializeSeats();
   initializeBookings();
   initializeDetail();
   loadUsers();

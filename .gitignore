@@ -12,3 +12,7 @@
 # OS
 .DS_Store
 Thumbs.db
+.gstack/
+
+# Submission zip (scripts/make_submission.py)
+DB_Final_Group*.zip

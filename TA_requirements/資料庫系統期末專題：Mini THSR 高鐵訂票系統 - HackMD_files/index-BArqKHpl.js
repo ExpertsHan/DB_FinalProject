@@ -1,0 +1,1 @@
+import"./browser-globals-BfSh-8xk.js";import{t as e}from"./frontend-BAkmRvza.js";e();

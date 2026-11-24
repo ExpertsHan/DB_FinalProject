@@ -1,32 +1,32 @@
 import logging
 
-from flask import Flask
-from flask_cors import CORS
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import register_blueprints
+from app.api import register_routers
 from app.core import config
+from app.core.errors import register_error_handlers
 
 
-def create_app() -> Flask:
-    """Create and configure the Flask app."""
+def create_app() -> FastAPI:
+    """建立並設定 FastAPI app。"""
 
-    # Show logs at LOG_LEVEL or above, formatted as "time [level] module: message"
+    # 顯示 LOG_LEVEL 以上的 log，格式為「時間 [等級] 模組: 訊息」
     logging.basicConfig(
         level=config.LOG_LEVEL,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    # Create the Flask app
-    app = Flask(__name__)
+    app = FastAPI(title="Mini THSR API")
 
-    # Set the app's JSON format: show Chinese characters and don't sort keys
-    app.json.ensure_ascii = False
-    app.json.sort_keys = False
+    # 允許其他來源（例如不同 port 的前端）呼叫 API
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
-    # Enable CORS so the frontend on another origin (e.g. port) can call the API
-    CORS(app)
-
-    # Register all API routes (e.g. /users)
-    register_blueprints(app)
-
+    register_error_handlers(app)  # 統一錯誤格式
+    register_routers(app)  # 註冊所有 API 路由
     return app
